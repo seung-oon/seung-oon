@@ -91,15 +91,16 @@ def hero(c):
 
 
 def check(c, question, before, after, verdict, label):
-    W, H = 440, 250
+    # One full-width row per record, so the text stays readable on a phone.
+    W, H = 1200, 140
     stroke = f' stroke="{c["line"]}"' if c['card'] == '#FFFFFF' else ''
     parts = [f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="18" fill="{c["card"]}"{stroke}/>']
-    p, wq = text(question, 28, 52, 20, 'Pretendard-SemiBold', fill=c['ink']); parts.append(p)
-    p, wb = text(before, 28, 160, 52, 'Anton-Regular', 0, c['before']); parts.append(p)
-    p, wa = text('→', 28 + wb + 14, 154, 36, 'Pretendard-Bold', 0, c['muted']); parts.append(p)
-    p, wc = text(after, 28 + wb + wa + 28, 160, 52, 'Anton-Regular', 0, c['after']); parts.append(p)
-    p, wv = text(verdict, 28, 212, 15, fill=c['muted']); parts.append(p)
-    assert max(wq, wb + wa + wc + 28, wv) < W - 56, f'{question} is too wide'
+    p, wq = text(question, 40, 64, 26, 'Pretendard-SemiBold', fill=c['ink']); parts.append(p)
+    p, wv = text(verdict, 40, 100, 19, fill=c['muted']); parts.append(p)
+    p, wc = text(after, W - 40, 92, 56, 'Anton-Regular', 0, c['after'], 'end'); parts.append(p)
+    p, wa = text('→', W - 40 - wc - 18, 86, 38, 'Pretendard-Bold', 0, c['muted'], 'end'); parts.append(p)
+    p, wb = text(before, W - 40 - wc - wa - 36, 92, 56, 'Anton-Regular', 0, c['before'], 'end'); parts.append(p)
+    assert 40 + max(wq, wv) < W - 40 - wc - wa - wb - 36 - 32, f'{question} runs into the figures'
     return svg(W, H, label, parts)
 
 
