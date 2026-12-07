@@ -26,7 +26,7 @@ W = 1200
 
 # (id, name, one line, right side, right side is a result -> accent colour, link)
 WORK = [
-    ('safedrug', 'safedrug audit', 'SafeDrug 재현 0.508~0.515 (논문 0.511)', '격차 0.061', True, 'https://github.com/seung-oon/drug-recommendation-research'),
+    ('research', 'drug recommendation', 'SafeDrug, GAMENet, MICRON, HI-DR 재현', '격차 0.061', True, 'https://github.com/seung-oon/drug-recommendation-research'),
     ('dcc', 'dcc 2026', '119 신고 전화 음성 증상 분류', '장려상', True, 'https://github.com/KozzilzzilE/DCC_Problem'),
     ('runify', 'runify', '그린 도형을 러닝 코스로 바꾸는 서버', 'Backend', False, 'https://github.com/KozzilzzilE/Running-Sketch-Server'),
     ('safewalk', 'safe-walk', '보행 안전점수 API', 'Backend', False, 'https://github.com/safe-waalk/BE'),
