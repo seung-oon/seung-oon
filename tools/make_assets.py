@@ -1,10 +1,11 @@
-"""Profile README art in the portfolio site's design (near-white ground, black type, lime on dark only).
+"""Profile README art in the portfolio site's design (charcoal ground, mint accent, wide lowercase names, 2px rules).
 
-Writes assets/{hero,check-*}-{light,dark}.svg and assets/footer.svg.
+Writes assets/{hero,work-title,work-<id>,skills}-{light,dark}.svg.
 Run: python tools/make_assets.py <font-dir>
-<font-dir> holds Pretendard-{Regular,SemiBold,Bold} (.otf or .woff2) and Anton-Regular (.ttf or .woff).
+<font-dir> holds unbounded-latin-{500,700}-normal.woff2, sora-latin-{400,600}-normal.woff2 (from @fontsource)
+and Pretendard-{Regular,SemiBold,ExtraBold}.otf. Reading .woff2 needs the brotli package.
 Text is drawn as outlines, because GitHub shows SVG as an image and cannot load web fonts.
-Text and figures in the cards are copied from README.md and the portfolio site; change them together.
+Names and figures are copied from the portfolio site (index.html, the W array); change them together.
 """
 import glob, os, sys
 from fontTools.ttLib import TTFont
@@ -12,130 +13,128 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
 THEMES = {
-    'light': dict(ground='#FAFAFA', card='#FFFFFF', line='#EBEBEB', ink='#1A1A1A', muted='#4D4D4D', before='#808080',
-                  after='#1A1A1A', chip='#D3FF4D', chip_ink='#1A1A1A', button='#333333', button_ink='#FFFFFF'),
-    'dark': dict(ground='#1A1A1A', card='#23251F', line='#23251F', ink='#FFFFFF', muted='#B3B3B3', before='#B3B3B3',
-                 after='#C6FF00', chip='#C6FF00', chip_ink='#1A1A1A', button='#FFFFFF', button_ink='#1A1A1A'),
+    # hero ground and sphere tones, then the colours used on GitHub's own page background
+    'dark': dict(ground='#1f2428', hi='#2a3137', lo='#15191c', ink='#eef1ee', muted='#aab4b0', acc='#9fe0c5'),
+    'light': dict(ground='#f1f3ef', hi='#ffffff', lo='#dbe1d8', ink='#3f5a52', muted='#5b6f68', acc='#3f5a52'),
 }
-PANEL = dict(ground='#1A1A1A', inner='#23251F', track='#3A3D33', ink='#FFFFFF', muted='#B3B3B3', lime='#C6FF00', grey='#808080')
+FACE = {'U5': 'unbounded-latin-500-normal', 'U7': 'unbounded-latin-700-normal', 'S4': 'sora-latin-400-normal',
+        'S6': 'sora-latin-600-normal', 'P4': 'Pretendard-Regular', 'P6': 'Pretendard-SemiBold', 'P8': 'Pretendard-ExtraBold'}
+FALLBACK = {'U5': 'P6', 'U7': 'P8', 'S4': 'P4', 'S6': 'P6'}
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets')
 FONTS = {}
+W = 1200
+
+# (id, name, one line, right side, right side is a result -> accent colour, link)
+WORK = [
+    ('safedrug', 'safedrug audit', 'SafeDrug 재현 0.508~0.515 (논문 0.511)', '격차 0.061', True, 'https://github.com/seung-oon/drug-recommendation-research'),
+    ('dcc', 'dcc 2026', '119 신고 전화 음성 증상 분류', '장려상', True, 'https://github.com/KozzilzzilE/DCC_Problem'),
+    ('runify', 'runify', '그린 도형을 러닝 코스로 바꾸는 서버', 'Backend', False, 'https://github.com/KozzilzzilE/Running-Sketch-Server'),
+    ('safewalk', 'safe-walk', '보행 안전점수 API', 'Backend', False, 'https://github.com/safe-waalk/BE'),
+    ('wayvi', 'wayvi', '쇼츠 링크에서 여행 동선까지', 'Full Stack', False, 'https://github.com/Reeltrip/Backend'),
+    ('shiftrhythm', 'shiftrhythm', '근무표 OCR, 교대근무 리듬 코칭 앱', 'Backend', False, 'https://github.com/2026-1-midtone/Backend'),
+    ('onroot', 'onroot ai', '자격증 학습 플래너', 'Backend', False, 'https://github.com/On-root-AI/BE'),
+]
+SKILLS = [
+    ('ai, ml', 'Python, PyTorch, Transformers, Wav2Vec2, LangChain, RAG'),
+    ('backend', 'Java, Spring Boot, PostgreSQL, PostGIS, pgRouting, MySQL, Redis, Kafka'),
+    ('infra', 'AWS, GCP, Docker, GitHub Actions'),
+]
 
 
-def font(name):
-    if name not in FONTS:
-        path = sorted(glob.glob(os.path.join(sys.argv[1], name + '.*')))[0]
+def font(key):
+    if key not in FONTS:
+        path = sorted(glob.glob(os.path.join(sys.argv[1], '**', FACE[key] + '.*'), recursive=True))[0]
         f = TTFont(path)
-        FONTS[name] = (f.getGlyphSet(), f.getBestCmap(), f['head'].unitsPerEm, f['hmtx'])
-    return FONTS[name]
+        FONTS[key] = (f.getGlyphSet(), f.getBestCmap(), f['head'].unitsPerEm, f['hmtx'])
+    return FONTS[key]
 
 
-def text(s, x, y, size, face='Pretendard-Regular', track=-0.025, fill='#000', anchor='start'):
-    """One line of text as an SVG path. Returns (svg, width). A character the face lacks falls back to Pretendard Bold."""
+def text(s, x, y, size, face='P4', track=-0.012, fill='#000', anchor='start', outline=None):
+    """One line of text as an SVG path. Returns (svg, width). A character the face lacks falls back to Pretendard.
+    outline=<width> draws the letters as a stroke with no fill."""
     runs = []
     for ch in s:
         gs, cmap, upm, hmtx = font(face)
         if ord(ch) not in cmap:
-            gs, cmap, upm, hmtx = font('Pretendard-Bold')
+            gs, cmap, upm, hmtx = font(FALLBACK.get(face, 'P4'))
         name = cmap.get(ord(ch), '.notdef')
         runs.append((gs, name, size / upm, hmtx[name][0] * size / upm + track * size))
     advance = sum(r[3] for r in runs) - track * size
-    ox = x - advance if anchor == 'end' else x
-    d = []
-    cx = 0.0
+    ox = x - advance if anchor == 'end' else x - advance / 2 if anchor == 'middle' else x
+    d, cx = [], 0.0
     for gs, name, scale, adv in runs:
-        pen = SVGPathPen(gs)  # one pen per glyph: composite glyphs resolve against their own font
+        pen = SVGPathPen(gs, ntos=lambda v: ('%.1f' % v).rstrip('0').rstrip('.'))
         gs[name].draw(TransformPen(pen, (scale, 0, 0, -scale, ox + cx, y)))
         d.append(pen.getCommands())
         cx += adv
-    return f'<path fill="{fill}" d="{"".join(d)}"/>', advance
+    paint = f'fill="none" stroke="{fill}" stroke-width="{outline}" stroke-linejoin="round"' if outline else f'fill="{fill}"'
+    return f'<path {paint} d="{"".join(d)}"/>', advance
+
+
+def svg(h, label, parts):
+    body = '\n  '.join(parts)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" height="{h}" role="img" '
+            f'aria-label="{label}">\n  {body}\n</svg>\n')
+
+
+def rule(y, c):
+    return f'<rect x="0" y="{y}" width="{W}" height="2" fill="{c["ink"]}"/>'
 
 
 def hero(c):
-    W, H = 1200, 460
-    parts = [f'<rect width="{W}" height="{H}" rx="24" fill="{c["ground"]}"/>']
-    if c['ground'] == '#FAFAFA':
-        parts.append(f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="24" fill="none" stroke="{c["line"]}"/>')
-    # left: chip, headline, who, link
-    chip, cw = text('ML 연구 · 추천 모델 재현과 평가', 0, 0, 17, 'Pretendard-SemiBold', fill=c['chip_ink'])
-    parts.append(f'<rect x="56" y="64" width="{cw + 36:.1f}" height="40" rx="20" fill="{c["chip"]}"/>')
-    parts.append(text('ML 연구 · 추천 모델 재현과 평가', 74, 90, 17, 'Pretendard-SemiBold', fill=c['chip_ink'])[0])
-    p, w1 = text('추천 모델을 재현하고,', 56, 186, 54, 'Pretendard-Bold', fill=c['ink']); parts.append(p)
-    p, w2 = text('어디서 틀리는지 검증합니다.', 56, 254, 54, 'Pretendard-Bold', fill=c['ink']); parts.append(p)
-    p, w3 = text('김승윤 · 한성대학교 컴퓨터공학부 4학년', 56, 310, 19, fill=c['muted']); parts.append(p)
-    p, w4 = text('한양대학교 BigDaS Lab 2027년 1학기 석사 입학 예정', 56, 340, 19, fill=c['muted']); parts.append(p)
-    label, lw = text('seungyoon-portfolio.vercel.app', 0, 0, 18, 'Pretendard-SemiBold', fill=c['button_ink'])
-    parts.append(f'<rect x="56" y="368" width="{lw + 56:.1f}" height="52" rx="26" fill="{c["button"]}"/>')
-    parts.append(text('seungyoon-portfolio.vercel.app', 84, 400, 18, 'Pretendard-SemiBold', fill=c['button_ink'])[0])
-    # right: the measured result, always on the dark panel
-    px, pw = 760, 384
-    assert 56 + max(w1, w2, w3, w4) < px - 24, 'left column runs into the panel'
-    k = PANEL
-    panel = k['inner'] if c['ground'] == k['ground'] else k['ground']
-    cell = k['track'] if panel == k['inner'] else k['inner']
-    parts.append(f'<rect x="{px}" y="56" width="{pw}" height="348" rx="24" fill="{panel}"/>')
-    ix, iw = px + 32, pw - 64
-    parts.append(text('SafeDrug (IJCAI\'21) 재현과 군집화', ix, 100, 15, 'Pretendard-SemiBold', fill=k['lime'])[0])
-    rows = [('원 논문 · test Jaccard', '0.511', 0.511, k['muted'], k['grey']), ('재현 · 시드 0~3', '0.508~0.515', 0.515, k['lime'], k['lime'])]
-    for i, (label, value, v, ink, bar) in enumerate(rows):
-        y = 150 + i * 68
-        parts.append(text(label, ix, y, 15, fill=k['ink'] if i else k['muted'])[0])
-        parts.append(text(value, ix + iw, y, 28, 'Anton-Regular', 0, ink, 'end')[0])
-        parts.append(f'<rect x="{ix}" y="{y + 14}" width="{iw}" height="12" rx="6" fill="{k["track"] if cell != k["track"] else "#4A4E41"}"/>')
-        parts.append(f'<rect x="{ix}" y="{y + 14}" width="{iw * v / 0.6:.1f}" height="12" rx="6" fill="{bar}"/>')
-    parts.append(f'<rect x="{ix}" y="284" width="{iw}" height="88" rx="16" fill="{cell}"/>')
-    p, gw = text('0.061', ix + 20, 348, 52, 'Anton-Regular', 0, k['ink']); parts.append(p)
-    parts.append(text('군집 간 Jaccard 격차', ix + 36 + gw, 322, 15, 'Pretendard-SemiBold', fill=k['ink'])[0])
-    parts.append(text('보정 후 · p 0.003', ix + 36 + gw, 346, 15, fill=k['muted'])[0])
-    return svg(W, H, '추천 모델을 재현하고, 어디서 틀리는지 검증합니다 · 김승윤, 한성대학교 컴퓨터공학부 4학년, 한양대학교 BigDaS Lab 2027년 1학기 석사 입학 예정 · SafeDrug 재현 test Jaccard 0.508~0.515 (원 논문 0.511), 군집 간 Jaccard 격차 0.061 (p 0.003) · seungyoon-portfolio.vercel.app', parts)
+    H = 420
+    balls = [(90, 60, 150), (1120, 90, 170), (240, 440, 190), (600, -50, 100), (960, 410, 150), (1165, 330, 78), (432, 92, 40)]
+    parts = [f'<defs><radialGradient id="g" cx="34%" cy="28%" r="78%"><stop offset="0" stop-color="{c["hi"]}"/>'
+             f'<stop offset="1" stop-color="{c["lo"]}"/></radialGradient><clipPath id="r"><rect width="{W}" height="{H}" rx="48"/></clipPath></defs>',
+             f'<rect width="{W}" height="{H}" rx="48" fill="{c["ground"]}"/>',
+             '<g clip-path="url(#r)">' + ''.join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="url(#g)"/>' for x, y, r in balls) + '</g>']
+    # two headline lines: outlined lead-in, filled name, centred as one line each
+    for y, lead, name in ((178, "HEY, I'M ", 'KIM SEUNGYOON'), (234, 'I RESEARCH ', 'MEDICAL AI')):
+        _, w1 = text(lead, 0, 0, 44, 'U7', 0.005)
+        _, w2 = text(name, 0, 0, 44, 'U7', 0.005)
+        x0 = (W - w1 - w2) / 2
+        parts.append(text(lead, x0, y, 44, 'U7', 0.005, c['acc'], outline=1.6)[0])
+        parts.append(text(name, x0 + w1, y, 44, 'U7', 0.005, c['acc'])[0])
+    parts.append(text('의료 데이터로 의약품 추천과 시계열 예측을 연구합니다', W / 2, 282, 20, 'P6', fill=c['ink'], anchor='middle')[0])
+    parts.append(text('한성대학교 컴퓨터공학부 4학년 · 한양대학교 BigDaS Lab 2027년 3월 석사 입학 예정', W / 2, 312, 16, 'P4', fill=c['muted'], anchor='middle')[0])
+    parts.append(text('→ seungyoon-portfolio.vercel.app', W / 2, 364, 17, 'U5', fill=c['ink'], anchor='middle')[0])
+    return svg(H, "Hey, I'm Kim Seungyoon. I research medical AI.", parts)
 
 
-def check(c, question, before, after, verdict, label):
-    # One full-width row per record, so the text stays readable on a phone.
-    W, H = 1200, 140
-    stroke = f' stroke="{c["line"]}"' if c['card'] == '#FFFFFF' else ''
-    parts = [f'<rect x="0.5" y="0.5" width="{W - 1}" height="{H - 1}" rx="18" fill="{c["card"]}"{stroke}/>']
-    p, wq = text(question, 40, 64, 26, 'Pretendard-SemiBold', fill=c['ink']); parts.append(p)
-    p, wv = text(verdict, 40, 100, 19, fill=c['muted']); parts.append(p)
-    p, wc = text(after, W - 40, 92, 56, 'Anton-Regular', 0, c['after'], 'end'); parts.append(p)
-    p, wa = text('→', W - 40 - wc - 18, 86, 38, 'Pretendard-Bold', 0, c['muted'], 'end'); parts.append(p)
-    p, wb = text(before, W - 40 - wc - wa - 36, 92, 56, 'Anton-Regular', 0, c['before'], 'end'); parts.append(p)
-    assert 40 + max(wq, wv) < W - 40 - wc - wa - wb - 36 - 32, f'{question} runs into the figures'
-    return svg(W, H, label, parts)
+def title(c, word, count=''):
+    parts = [text(word, 0, 52, 40, 'U7', 0, c['ink'])[0]]
+    if count:
+        parts.append(text(count, W, 52, 22, 'S4', fill=c['ink'], anchor='end')[0])
+    parts.append(rule(80, c))
+    return svg(82, word, parts)
 
 
-def footer():
-    # One mid-grey ink that reads on GitHub's light and dark themes alike: the footer has no ground of its own.
-    W, H = 1200, 200
-    _, w = text('Seungyoon Kim', 0, 0, 200, 'Pretendard-Bold', -0.04, '#808080')
-    size = 200 * (W - 80) / w
-    p, _ = text('Seungyoon Kim', 40, 24 + size * 0.74, size, 'Pretendard-Bold', -0.04, '#808080')
-    return svg(W, H, 'Seungyoon Kim', [p])
+def row(c, name, line, right, result):
+    parts = [text(name, 0, 44, 22, 'U5', fill=c['ink'])[0], text(line, 400, 43, 18, 'P4', fill=c['muted'])[0],
+             text(right, W, 44, 18, 'U5' if result else 'S4', fill=c['acc'] if result else c['ink'], anchor='end')[0], rule(70, c)]
+    return svg(72, f'{name}: {line}, {right}', parts)
 
 
-def svg(w, h, label, parts):
-    body = '\n  '.join(parts)
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" aria-label="{label}">\n  {body}\n</svg>\n'
+def skills(c):
+    parts = [text('SKILLS', 0, 52, 40, 'U7', 0, c['ink'])[0], rule(80, c)]
+    y = 82
+    for label, items in SKILLS:
+        parts += [text(label, 0, y + 40, 18, 'U5', fill=c['ink'])[0], text(items, 400, y + 39, 18, 'P4', fill=c['muted'])[0], rule(y + 62, c)]
+        y += 64
+    return svg(y, 'Skills', parts)
 
 
-CHECKS = {
-    'cluster': ('군집 격차의 원인: 방문 표현 부족 가설', '0.508', '0.518', '전체 Jaccard는 올랐지만 군집 격차 0.061은 그대로',
-                '군집 격차의 원인이 방문 표현 부족이라는 가설: 입원 시점 텍스트 attention으로 전체 Jaccard는 0.508에서 0.518로 올랐지만 군집 간 격차 0.061은 줄지 않음'),
-    'dcc': ('DCC 드문 증상 F1 개선', '0.5967', '0.6496', 'pos_weight 조정 · Macro F1@0.5 · 최종 제출 0.6599',
-            'DCC 예선 증상 다중 라벨 분류 Macro F1@0.5, pos_weight 조정으로 0.5967에서 0.6496, 최종 제출 앙상블 Validation 0.6599'),
-    'ddi': ('SafeDrug DDI 페널티의 군집별 영향', '0.030', '0.016', '페널티를 끄면 군집 간 초과 DDI 격차 감소 · 4시드',
-            'SafeDrug DDI 페널티를 끄자 군집 간 초과 DDI 격차가 0.030에서 0.016으로 감소, k = 10, 4시드 모두'),
-}
-
-if __name__ == '__main__':
+def main():
     os.makedirs(OUT, exist_ok=True)
     for theme, c in THEMES.items():
-        files = {f'hero-{theme}.svg': hero(c)}
-        if theme == 'light':
-            files['footer.svg'] = footer()
-        for key, args in CHECKS.items():
-            files[f'check-{key}-{theme}.svg'] = check(c, *args)
-        for name, body in files.items():
-            with open(os.path.join(OUT, name), 'w', encoding='utf-8', newline='\n') as fh:
-                fh.write(body)
-            print(name, len(body) // 1024, 'KB')
+        files = {'hero': hero(c), 'work-title': title(c, 'WORK', str(len(WORK))), 'skills': skills(c)}
+        for wid, name, line, right, result, _ in WORK:
+            files['work-' + wid] = row(c, name, line, right, result)
+        for stem, body in files.items():
+            with open(os.path.join(OUT, f'{stem}-{theme}.svg'), 'w', encoding='utf-8') as f:
+                f.write(body)
+    print('wrote', len(THEMES) * (3 + len(WORK)), 'files to', OUT)
+
+
+if __name__ == '__main__':
+    main()
